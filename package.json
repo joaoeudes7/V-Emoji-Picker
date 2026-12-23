@@ -1,6 +1,6 @@
 {
   "name": "v-emoji-picker",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Native emoji picker component for Vue 2 and Vue 3",
   "author": {
     "name": "João Eudes Lima",

@@ -2,10 +2,11 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [3.1.0] - 2026-12-23
 
 ### Added
 - Scoped `emoji` slot and `noSearchResults` slot for Vue 2 and Vue 3 (#46).
+- Vue 3 adapter migrated to an SFC `<template>` implementation.
 
 ## [3.0.0] - 2026-12-23
 
