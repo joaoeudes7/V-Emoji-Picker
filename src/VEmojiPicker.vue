@@ -28,7 +28,16 @@
       :skinTone="skinTone"
       @select="onSelectEmoji"
       @scroll-category="onScrollCategory"
-    />
+    >
+      <template #noSearchResults="slotProps">
+        <slot name="noSearchResults" v-bind="slotProps">No emojis found</slot>
+      </template>
+      <template #emoji="slotProps">
+        <slot name="emoji" v-bind="slotProps">
+          <span v-html="slotProps.emoji.data"></span>
+        </slot>
+      </template>
+    </EmojiList>
   </div>
 </template>
 

@@ -7,11 +7,14 @@
     :aria-label="label"
     :title="label"
     :data-emoji="resolvedEmoji.data"
-    v-html="resolvedEmoji.data"
     @click="onClick"
     @keydown.enter.prevent="onClick"
     @keydown.space.prevent="onClick"
-  ></span>
+  >
+    <slot name="emoji" :emoji="resolvedEmoji" :size="size" :withBorder="withBorder">
+      <span v-html="resolvedEmoji.data"></span>
+    </slot>
+  </span>
 </template>
 
 <script lang="ts">

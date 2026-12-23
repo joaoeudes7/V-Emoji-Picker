@@ -18,6 +18,7 @@ Emoji data is generated from **Unicode 16.0** (1,906 emojis) and includes legacy
 - [Props](#props)
 - [Events](#events)
 - [Methods](#methods)
+- [Slots](#slots)
 - [Custom emojis](#using-custom-emojis)
 - [Custom categories](#using-custom-categories)
 - [Excepting emojis and categories](#excepting-emojis-and-categories)
@@ -163,6 +164,24 @@ picker.clearSearch(); // clears only the search field
 ```
 
 Both methods are available in Vue 2 and Vue 3.
+
+## Slots
+
+| Slot | Props | Description |
+| --- | --- | --- |
+| `noSearchResults` | `{ filter }` | Replaces the default empty state when no emojis match. |
+| `emoji` | `{ emoji, size, withBorder }` | Replaces the visual emoji content; click/keyboard selection remains on the wrapper. |
+
+```vue
+<VEmojiPicker>
+  <template #noSearchResults="{ filter }">
+    No emojis for "{{ filter }}"
+  </template>
+  <template #emoji="{ emoji }">
+    <span v-html="toTwemoji(emoji.data)"></span>
+  </template>
+</VEmojiPicker>
+```
 
 ## Using custom Emojis
 

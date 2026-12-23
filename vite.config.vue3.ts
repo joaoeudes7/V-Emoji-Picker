@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath, URL } from 'node:url';
+import { vue3Sfc } from './build/vue3-sfc';
 
 export default defineConfig({
   publicDir: false,
+  plugins: [vue3Sfc()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url))

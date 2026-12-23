@@ -139,7 +139,7 @@ describe('VEmojiPicker (Vue 3 entry)', () => {
     const container = wrapper.find('.container-emoji');
     const titles = wrapper.findAll('.category-title');
     titles.forEach((item, index) => {
-      const section = item.element.parentElement?.parentElement as HTMLElement;
+      const section = item.element.parentElement as HTMLElement;
       Object.defineProperty(section, 'offsetTop', { value: (index + 1) * 100, configurable: true });
     });
     expect(titles.some(item => item.text() === 'Nature')).toBe(true);

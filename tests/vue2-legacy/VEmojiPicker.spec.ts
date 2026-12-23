@@ -21,6 +21,20 @@ describe('VEmojiPicker on Vue 2.6 (peer compatibility)', () => {
     vm.$destroy();
   });
 
+  it('forwards scoped emoji slot on Vue 2.6', () => {
+    const vm = new Vue({
+      render: h =>
+        h(VEmojiPicker as any, {
+          props: { i18n: {} },
+          scopedSlots: {
+            emoji: (props: any) => h('span', { class: 'custom-emoji' }, props.emoji.data)
+          }
+        })
+    }).$mount();
+    expect((vm.$el as HTMLElement).querySelector('.custom-emoji')).not.toBeNull();
+    vm.$destroy();
+  });
+
   it('applies exceptEmojis and searches across categories', async () => {
     const vm = mountPicker({ exceptEmojis: ['clown_face'] });
     const picker = vm.$children[0] as any;
