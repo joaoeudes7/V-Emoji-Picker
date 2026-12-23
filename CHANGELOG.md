@@ -2,6 +2,11 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Added
+- Scoped `emoji` slot and `noSearchResults` slot for Vue 2 and Vue 3 (#46).
+
 ## [3.0.0] - 2026-12-23
 
 ### Added

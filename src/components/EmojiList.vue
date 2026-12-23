@@ -29,7 +29,13 @@
               :withBorder="emojiWithBorder"
               :skinTone="skinTone"
               @click="onSelect"
-            />
+            >
+              <template #emoji="slotProps">
+                <slot name="emoji" v-bind="slotProps">
+                  <span v-html="slotProps.emoji.data"></span>
+                </slot>
+              </template>
+            </EmojiItem>
           </div>
         </div>
       </template>
@@ -43,10 +49,18 @@
             :withBorder="emojiWithBorder"
             :skinTone="skinTone"
             @click="onSelect"
-          />
+          >
+            <template #emoji="slotProps">
+              <slot name="emoji" v-bind="slotProps">
+                <span v-html="slotProps.emoji.data"></span>
+              </slot>
+            </template>
+          </EmojiItem>
         </div>
-        <div v-else class="empty-state">No emojis found</div>
       </template>
+      <div v-if="!hasResults" class="empty-state">
+        <slot name="noSearchResults" :filter="filter">No emojis found</slot>
+      </div>
     </div>
   </div>
 </template>
@@ -107,6 +121,12 @@ export default Vue.extend({
     },
     dataFilteredByCategory(): Record<string, IEmoji[]> {
       return filterMapBySearch(this.data, this.filter);
+    },
+    hasResults(): boolean {
+      if (this.continuousList) {
+        return Object.values(this.dataFilteredByCategory).some(list => list.length > 0);
+      }
+      return this.dataFiltered.length > 0;
     },
     categories(): string[] {
       return Object.keys(this.data || {});

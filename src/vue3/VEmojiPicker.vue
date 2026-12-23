@@ -1,7 +1,104 @@
+<template>
+  <div id="EmojiPicker" :class="['emoji-picker', { dark }]" :style="pickerStyle">
+    <div
+      v-if="showCategories"
+      id="Categories"
+      role="tablist"
+      aria-label="Emoji categories"
+    >
+      <div
+        v-for="category in categoriesFiltered"
+        :key="category.name"
+        :class="['category', { active: category.name === currentCategory }]"
+        role="button"
+        tabindex="0"
+        :aria-label="labelFor(category.name)"
+        :aria-pressed="category.name === currentCategory ? 'true' : 'false'"
+        :title="labelFor(category.name)"
+        @click="changeCategory(category)"
+        @keydown="onCategoryKeydown($event, category)"
+      >
+        <span class="svg" :title="labelFor(category.name)" v-html="category.icon"></span>
+      </div>
+    </div>
+
+    <div v-if="showSearch" id="InputSearch">
+      <div class="container-search">
+        <input
+          type="text"
+          :value="searchInput"
+          :placeholder="placeholder"
+          :aria-label="placeholder"
+          @input="onSearchInput"
+        />
+        <button
+          v-if="searchInput"
+          type="button"
+          class="clear-search"
+          aria-label="Clear search"
+          title="Clear search"
+          @click="clearSearch"
+        >
+          ×
+        </button>
+      </div>
+    </div>
+
+    <div id="Emojis">
+      <div
+        ref="containerEl"
+        class="container-emoji"
+        :style="containerStyle"
+        role="listbox"
+        aria-label="Emojis"
+        @keydown="onKeydown"
+        @scroll.passive="onScroll"
+      >
+        <template v-if="hasResults">
+          <div
+            v-for="group in displayGroups"
+            :key="group.name"
+            :ref="element => setCategoryElement(group.name, element)"
+          >
+            <div v-if="continuousList" class="category-title">{{ labelFor(group.name) }}</div>
+            <div class="grid-emojis" :style="gridStyle">
+              <span
+                v-for="(emoji, index) in group.emojis"
+                :key="`${group.name}-${emoji.data}-${index}`"
+                :class="['emoji', { border: emojiWithBorder }]"
+                :style="emojiStyle"
+                role="button"
+                tabindex="0"
+                :aria-label="emojiLabel(emoji)"
+                :title="emojiLabel(emoji)"
+                :data-emoji="resolveEmoji(emoji).data"
+                @click="onSelectEmoji(emoji)"
+                @keydown="onEmojiKeydown($event, emoji)"
+              >
+                <slot
+                  name="emoji"
+                  :emoji="resolveEmoji(emoji)"
+                  :size="emojiSize"
+                  :withBorder="emojiWithBorder"
+                >
+                  <span v-html="resolveEmoji(emoji).data"></span>
+                </slot>
+              </span>
+            </div>
+          </div>
+        </template>
+        <div v-else class="empty-state">
+          <slot name="noSearchResults" :filter="filterEmoji">No emojis found</slot>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script lang="ts">
 import {
   computed,
   defineComponent,
-  h,
   type PropType,
   ref,
   watch
@@ -30,7 +127,8 @@ import { emojisDefault } from '../utils/emojis';
 import { createTranslator, LocaleMessages, Translator } from '../locale';
 import { injectStyle, VUE3_STYLES } from './style';
 
-const isActivationKey = (event: KeyboardEvent) => event.key === 'Enter' || event.key === ' ';
+const isActivationKey = (event: KeyboardEvent) =>
+  event.key === 'Enter' || event.key === ' ';
 
 export default defineComponent({
   name: 'VEmojiPicker',
@@ -73,6 +171,7 @@ export default defineComponent({
 
     const translator = computed<Translator>(() => createTranslator(props.i18n));
     const translate = (term: string) => translator.value(term);
+    const labelFor = (name: string) => translate(`categories.${name}`);
     const placeholder = computed(() => translate('search'));
     const pickerStyle = computed(() => {
       const width = normalizeDimension(props.width);
@@ -94,6 +193,12 @@ export default defineComponent({
         gridTemplateColumns: `repeat(${props.emojisByRow}, ${100 / props.emojisByRow}%)`
       };
     });
+    const emojiStyle = computed(() => ({
+      fontSize: `${props.emojiSize - 5}px`,
+      lineHeight: `${props.emojiSize}px`,
+      height: `${props.emojiSize}px`,
+      width: `${props.emojiSize}px`
+    }));
     const dataFiltered = computed<IEmoji[]>(() => {
       if (filterEmoji.value.trim()) return getSearchResults(mapEmojis.value, filterEmoji.value);
       return getEmojisForCategory(mapEmojis.value, currentCategory.value);
@@ -101,6 +206,17 @@ export default defineComponent({
     const dataFilteredByCategory = computed(() =>
       filterMapBySearch(mapEmojis.value, filterEmoji.value)
     );
+    const groupedCategories = computed(() =>
+      Object.entries(dataFilteredByCategory.value)
+        .filter(([, emojis]) => emojis.length > 0)
+        .map(([name, emojis]) => ({ name, emojis }))
+    );
+    const displayGroups = computed(() => {
+      if (props.continuousList) return groupedCategories.value;
+      if (!dataFiltered.value.length) return [];
+      return [{ name: currentCategory.value || 'all', emojis: dataFiltered.value }];
+    });
+    const hasResults = computed(() => displayGroups.value.length > 0);
     const visibleEmojis = computed(() =>
       filterEmojisByVersion(props.customEmojis, props.maxEmojiVersion)
     );
@@ -145,7 +261,8 @@ export default defineComponent({
         : (available[0] || '');
     };
 
-    const onSearchInput = (value: string) => {
+    const onSearchInput = (event: Event) => {
+      const value = (event.target as HTMLInputElement).value;
       searchInput.value = value;
       if (searchTimer) clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
@@ -161,6 +278,12 @@ export default defineComponent({
       if (!category) return;
       currentCategory.value = category.name;
       emit('changeCategory', category);
+    };
+
+    const onCategoryKeydown = (event: KeyboardEvent, category: ICategory) => {
+      if (!isActivationKey(event)) return;
+      event.preventDefault();
+      changeCategory(category);
     };
 
     const onScrollCategory = (name: string) => {
@@ -179,48 +302,28 @@ export default defineComponent({
       saveFrequentlyEmojis(list, props.customEmojis);
     };
 
+    const resolveEmoji = (emoji: IEmoji) =>
+      resolveEmojiSkinTone(emoji, props.skinTone);
+
     const onSelectEmoji = (emoji: IEmoji) => {
-      const resolved = resolveEmojiSkinTone(emoji, props.skinTone);
+      const resolved = resolveEmoji(emoji);
       const source = findEmojiSource(resolved, props.customEmojis) || emoji;
       updateFrequently(source);
       emit('select', resolved);
     };
 
-    const emojiLabel = (emoji: IEmoji) => (emoji.aliases && emoji.aliases[0]) || emoji.data;
-
-    const renderEmoji = (emoji: IEmoji, key: string) => {
-      const resolved = resolveEmojiSkinTone(emoji, props.skinTone);
-      return h('span', {
-        key,
-        class: ['emoji', { border: props.emojiWithBorder }],
-        style: {
-          fontSize: `${props.emojiSize - 5}px`,
-          lineHeight: `${props.emojiSize}px`,
-          height: `${props.emojiSize}px`,
-          width: `${props.emojiSize}px`
-        },
-        role: 'button',
-        tabindex: 0,
-        'aria-label': emojiLabel(emoji),
-        title: emojiLabel(emoji),
-        'data-emoji': resolved.data,
-        innerHTML: resolved.data,
-        onClick: () => onSelectEmoji(emoji),
-        onKeydown: (event: KeyboardEvent) => {
-          if (isActivationKey(event)) {
-            event.preventDefault();
-            onSelectEmoji(emoji);
-          }
-        }
-      });
+    const onEmojiKeydown = (event: KeyboardEvent, emoji: IEmoji) => {
+      if (!isActivationKey(event)) return;
+      event.preventDefault();
+      onSelectEmoji(emoji);
     };
 
-    const renderGrid = (emojis: IEmoji[], keyPrefix: string) =>
-      h(
-        'div',
-        { class: 'grid-emojis', style: gridStyle.value },
-        emojis.map((emoji, index) => renderEmoji(emoji, `${keyPrefix}-${emoji.data}-${index}`))
-      );
+    const emojiLabel = (emoji: IEmoji) => (emoji.aliases && emoji.aliases[0]) || emoji.data;
+
+    const setCategoryElement = (name: string, element: any) => {
+      const el = element && element.$el ? element.$el : element;
+      if (el) categoryElements.set(name, el as HTMLElement);
+    };
 
     const onKeydown = (event: KeyboardEvent) => {
       if (!containerEl.value) return;
@@ -251,116 +354,6 @@ export default defineComponent({
       if (activeName && activeName !== currentCategory.value) onScrollCategory(activeName);
     };
 
-    const renderCategories = () => {
-      if (!props.showCategories) return null;
-      return h(
-        'div',
-        { id: 'Categories', role: 'tablist', 'aria-label': 'Emoji categories' },
-        categoriesFiltered.value.map(category => {
-          const label = translate(`categories.${category.name}`);
-          const active = category.name === currentCategory.value;
-          return h(
-            'div',
-            {
-              key: category.name,
-              class: ['category', { active }],
-              role: 'button',
-              tabindex: 0,
-              'aria-label': label,
-              'aria-pressed': active ? 'true' : 'false',
-              title: label,
-              onClick: () => changeCategory(category),
-              onKeydown: (event: KeyboardEvent) => {
-                if (isActivationKey(event)) {
-                  event.preventDefault();
-                  changeCategory(category);
-                }
-              }
-            },
-            [
-              h('span', {
-                class: 'svg',
-                title: label,
-                innerHTML: category.icon
-              })
-            ]
-          );
-        })
-      );
-    };
-
-    const renderSearch = () => {
-      if (!props.showSearch) return null;
-      return h('div', { id: 'InputSearch' }, [
-        h('div', { class: 'container-search' }, [
-          h('input', {
-            type: 'text',
-            value: searchInput.value,
-            placeholder: placeholder.value,
-            'aria-label': placeholder.value,
-            onInput: (event: Event) => onSearchInput((event.target as HTMLInputElement).value)
-          }),
-          searchInput.value
-            ? h(
-                'button',
-                {
-                  type: 'button',
-                  class: 'clear-search',
-                  'aria-label': 'Clear search',
-                  title: 'Clear search',
-                  onClick: clearSearch
-                },
-                '×'
-              )
-            : null
-        ])
-      ]);
-    };
-
-    const renderList = () => {
-      let content;
-      if (props.continuousList) {
-        content = Object.entries(dataFilteredByCategory.value).map(([name, emojis]) => {
-          if (!emojis.length) return null;
-          const section = h('div', [
-            h('div', { class: 'category-title' }, translate(`categories.${name}`)),
-            renderGrid(emojis, name)
-          ]);
-          return h(
-            'div',
-            {
-              key: name,
-              ref: (element: any) => {
-                const el = element && element.$el ? element.$el : element;
-                if (el) categoryElements.set(name, el as HTMLElement);
-              }
-            },
-            [section]
-          );
-        });
-      } else if (dataFiltered.value.length) {
-        content = renderGrid(dataFiltered.value, currentCategory.value || 'all');
-      } else {
-        content = h('div', { class: 'empty-state' }, 'No emojis found');
-      }
-
-      return h('div', { id: 'Emojis' }, [
-        h(
-          'div',
-          {
-            ref: containerEl,
-            class: 'container-emoji',
-            style: containerStyle.value,
-            role: 'listbox',
-            'aria-label': 'Emojis',
-            onKeydown,
-            onScroll
-          },
-          content
-        )
-      ]);
-    };
-
     watch(
       () => props.customEmojis,
       newEmojis => {
@@ -386,34 +379,50 @@ export default defineComponent({
       () => rebuildMap()
     );
     watch(filterEmoji, () => resetScroll());
-    watch(
-      currentCategory,
-      value => {
-        if (props.continuousList) {
-          const element = categoryElements.get(value);
-          if (element && containerEl.value) {
-            containerEl.value.scrollTop = getCategoryScrollTop(element.offsetTop, props.showSearch);
-          }
-        } else {
-          resetScroll();
+    watch(currentCategory, value => {
+      if (props.continuousList) {
+        const element = categoryElements.get(value);
+        if (element && containerEl.value) {
+          containerEl.value.scrollTop = getCategoryScrollTop(element.offsetTop, props.showSearch);
         }
+      } else {
+        resetScroll();
       }
-    );
+    });
 
     ensureCurrentCategory();
     rebuildMap();
-
     expose({ reset, clearSearch });
 
-    return () =>
-      h(
-        'div',
-        {
-          id: 'EmojiPicker',
-          class: ['emoji-picker', { dark: props.dark }],
-          style: pickerStyle.value
-        },
-        [renderCategories(), renderSearch(), renderList()]
-      );
+    return {
+      mapEmojis,
+      currentCategory,
+      filterEmoji,
+      searchInput,
+      containerEl,
+      categoriesFiltered,
+      placeholder,
+      pickerStyle,
+      containerStyle,
+      gridStyle,
+      emojiStyle,
+      dataFiltered,
+      displayGroups,
+      hasResults,
+      labelFor,
+      clearSearch,
+      reset,
+      onSearchInput,
+      changeCategory,
+      onCategoryKeydown,
+      resolveEmoji,
+      onSelectEmoji,
+      onEmojiKeydown,
+      emojiLabel,
+      setCategoryElement,
+      onKeydown,
+      onScroll
+    };
   }
 });
+</script>
