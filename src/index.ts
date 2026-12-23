@@ -3,33 +3,27 @@ import locale from './locale';
 import { categoriesDefault } from './utils/categories';
 import { emojisDefault } from './utils/emojis';
 import VEmojiPicker from './VEmojiPicker.vue';
+import type { ICategory } from './models/Category';
+import type { IEmoji } from './models/Emoji';
+import type { MapEmojis } from './models/MapEmojis';
 
-const defaultOptions = {
+export interface VEmojiPickerOptions {
+  i18n?: Record<string, any>;
+}
+
+const defaultOptions: VEmojiPickerOptions = {
   i18n: {}
 };
 
-const plugin: PluginObject<typeof VEmojiPicker> = {
+const plugin: PluginObject<VEmojiPickerOptions> = {
   VEmojiPicker,
-  install: (Vue, opts: any = defaultOptions) => {
-    locale.i18n(opts.i18n);
-
-    Vue.component("VEmojiPicker", VEmojiPicker);
+  install: (Vue, opts: VEmojiPickerOptions = defaultOptions) => {
+    if (opts.i18n) locale.i18n(opts.i18n);
+    Vue.component('VEmojiPicker', VEmojiPicker);
   }
 };
 
-// Automatic installation if Vue has been added to the global scope.
-// if (typeof window !== 'undefined' && window.Vue) {
-//   try {
-//     window.Vue.use(VEmojiPicker)
-//   } catch (error) {
-//     VEmojiPicker.install(window.Vue)
-//   }
-// }
-
-export {
-  VEmojiPicker,
-  categoriesDefault,
-  emojisDefault
-};
+export { VEmojiPicker, categoriesDefault, emojisDefault };
+export type { IEmoji, ICategory, MapEmojis };
 
 export default plugin;

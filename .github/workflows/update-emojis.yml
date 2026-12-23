@@ -1,0 +1,40 @@
+name: Update emoji dataset
+
+on:
+  schedule:
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/update-emojis.mjs
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run verify:package
+      - uses: peter-evans/create-pull-request@v6
+        with:
+          branch: automation/update-emojis
+          delete-branch: true
+          title: 'chore: update emoji dataset'
+          commit-message: 'chore: update emoji dataset'
+          body: |
+            Automated emoji dataset refresh from emoji-datasource.
+
+            Validation run before opening this PR:
+            - `npm run lint`
+            - `npm run typecheck`
+            - `npm test`
+            - `npm run verify:package`

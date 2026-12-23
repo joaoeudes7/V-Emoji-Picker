@@ -1,4 +1,4 @@
-import { t } from '@/locale';
+import { t } from '../locale';
 
 export interface ICategory {
   name: string;

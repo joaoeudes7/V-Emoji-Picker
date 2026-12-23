@@ -1,0 +1,18 @@
+{
+  "name": "v-emoji-picker-example-vue3",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "v-emoji-picker": "file:../..",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "vite": "^7.3.8"
+  }
+}

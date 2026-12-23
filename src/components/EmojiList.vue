@@ -1,133 +1,184 @@
 <template>
   <div id="Emojis">
-    <div ref="container-emoji" class="container-emoji">
+    <div
+      ref="container-emoji"
+      class="container-emoji"
+      :style="containerStyle"
+      role="listbox"
+      aria-label="Emojis"
+      @keydown="onKeydown"
+      @scroll.passive="onScroll"
+    >
       <template v-if="continuousList">
-        <div v-for="(category, category_name) in dataFilteredByCategory" :key="category_name">
-          <CategoryLabel v-show="category.length" :name="category_name" :ref="category_name" />
+        <div
+          v-for="(category, category_name) in dataFilteredByCategory"
+          :key="category_name"
+          :ref="category_name"
+        >
+          <CategoryLabel
+            v-show="category.length"
+            :name="category_name"
+            :translator="translator"
+          />
           <div v-if="category.length" class="grid-emojis" :style="gridDynamic">
             <EmojiItem
               v-for="(emoji, index_e) in category"
-              :key="`${category_name}-${index_e}`"
+              :key="`${category_name}-${emoji.data}-${index_e}`"
               :emoji="emoji"
               :size="emojiSize"
               :withBorder="emojiWithBorder"
-              @click.native="onSelect(emoji)"
+              :skinTone="skinTone"
+              @click="onSelect"
             />
           </div>
         </div>
       </template>
       <template v-else>
-        <div class="grid-emojis" :style="gridDynamic">
+        <div v-if="dataFiltered.length" class="grid-emojis" :style="gridDynamic">
           <EmojiItem
             v-for="(emoji, index) in dataFiltered"
-            :key="index"
+            :key="`${emoji.data}-${index}`"
             :emoji="emoji"
             :size="emojiSize"
             :withBorder="emojiWithBorder"
-            @click.native="onSelect(emoji)"
+            :skinTone="skinTone"
+            @click="onSelect"
           />
         </div>
+        <div v-else class="empty-state">No emojis found</div>
       </template>
     </div>
   </div>
 </template>
 
 <script lang="ts">
-import { Component, Emit, Prop, Vue, Watch } from "vue-property-decorator";
-import { Emoji } from "@/models/Emoji";
-
+import Vue from "vue";
+import { IEmoji } from "../models/Emoji";
+import {
+  filterMapBySearch,
+  getCategoryScrollTop,
+  getEmojisForCategory,
+  getSearchResults,
+  normalizeDimension
+} from "../core/picker";
 import EmojiItem from "./EmojiItem.vue";
 import CategoryLabel from "./CategoryLabel.vue";
 
-@Component({
-  components: {
-    EmojiItem,
-    CategoryLabel
-  }
-})
-export default class EmojiList extends Vue {
-  @Prop({ required: true }) data!: any;
-  @Prop({ required: true }) emojisByRow!: number;
-  @Prop({}) emojiWithBorder!: boolean;
-  @Prop({}) emojiSize!: number;
-  @Prop({}) filter!: string;
-  @Prop({}) continuousList!: boolean;
-  @Prop({}) category!: string;
-  @Prop({}) hasSearch!: boolean;
-
-  searchByAlias(term: string, emoji: Emoji) {
-    const isRelevant = (alias: string) => alias.toLowerCase().includes(term);
-
-    return emoji.aliases.some((alias: string) => isRelevant(alias));
-  }
-
-  calcScrollTop() {
-    return this.hasSearch ? 88 : 44;
-  }
-
-  get gridDynamic() {
-    const percent = 100 / this.emojisByRow;
-    return {
-      gridTemplateColumns: `repeat(${this.emojisByRow}, ${percent}%)`
-    };
-  }
-
-  get dataFiltered() {
-    let data = this.data[this.category];
-    const searchValue = this.filter.trim().toLowerCase();
-
-    if (searchValue) {
-      data = data.filter((emoji: Emoji) =>
-        this.searchByAlias(searchValue, emoji)
+export default Vue.extend({
+  name: "EmojiList",
+  components: { EmojiItem, CategoryLabel },
+  props: {
+    data: { type: Object, required: true },
+    emojisByRow: { type: Number, required: true },
+    emojiWithBorder: { type: Boolean, default: true },
+    emojiSize: { type: Number, default: 32 },
+    filter: { type: String, default: "" },
+    continuousList: { type: Boolean, default: false },
+    category: { type: String, default: "" },
+    hasSearch: { type: Boolean, default: false },
+    layout: { type: String, default: "grid" },
+    height: { type: [String, Number], default: 350 },
+    translator: { type: Function, default: undefined },
+    skinTone: { type: [String, Number], default: 0 }
+  },
+  computed: {
+    gridDynamic(): object {
+      if (this.layout === "flex") {
+        return {
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between"
+        };
+      }
+      const percent = 100 / this.emojisByRow;
+      return {
+        gridTemplateColumns: `repeat(${this.emojisByRow}, ${percent}%)`
+      };
+    },
+    containerStyle(): object {
+      const height = normalizeDimension(this.height);
+      return height ? { height } : {};
+    },
+    dataFiltered(): IEmoji[] {
+      if (this.filter.trim()) {
+        return getSearchResults(this.data, this.filter);
+      }
+      return getEmojisForCategory(this.data, this.category, this.filter);
+    },
+    dataFilteredByCategory(): Record<string, IEmoji[]> {
+      return filterMapBySearch(this.data, this.filter);
+    },
+    categories(): string[] {
+      return Object.keys(this.data || {});
+    },
+    containerEmoji(): HTMLElement | null {
+      return (this.$refs["container-emoji"] as HTMLElement) || null;
+    }
+  },
+  watch: {
+    data() {
+      this.resetScroll();
+    },
+    filter() {
+      this.resetScroll();
+    },
+    category(newValue: string) {
+      if (this.continuousList) {
+        const element = this.getCategoryElement(newValue);
+        if (element && this.containerEmoji) {
+          this.containerEmoji.scrollTop = getCategoryScrollTop(element.offsetTop, this.hasSearch);
+        }
+      } else {
+        this.resetScroll();
+      }
+    }
+  },
+  methods: {
+    resetScroll() {
+      if (this.containerEmoji) this.containerEmoji.scrollTop = 0;
+    },
+    getCategoryElement(name: string): HTMLElement | null {
+      const ref = (this.$refs as any)[name];
+      const item = Array.isArray(ref) ? ref[0] : ref;
+      if (!item) return null;
+      return (item.$el as HTMLElement) || (item as HTMLElement);
+    },
+    onSelect(emoji: IEmoji) {
+      this.$emit("select", emoji);
+    },
+    onScroll() {
+      if (!this.continuousList || !this.containerEmoji) return;
+      const top = this.containerEmoji.scrollTop + (this.hasSearch ? 88 : 44) + 1;
+      let activeName = this.category;
+      for (const name of this.categories) {
+        const element = this.getCategoryElement(name);
+        if (element && element.offsetTop <= top) activeName = name;
+      }
+      if (activeName && activeName !== this.category) {
+        this.$emit("scroll-category", activeName);
+      }
+    },
+    onKeydown(event: KeyboardEvent) {
+      const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+      if (!keys.includes(event.key) || !this.containerEmoji) return;
+      const emojis = Array.from(
+        this.containerEmoji.querySelectorAll<HTMLElement>("[data-emoji]")
       );
-    }
-
-    return data;
-  }
-
-  get dataFilteredByCategory() {
-    let _data = Object.assign({}, this.data);
-    const searchValue = this.filter.trim().toLowerCase();
-
-    if (searchValue) {
-      this.categories.forEach((category: string) => {
-        _data[category] = this.data[category].filter((item: Emoji) =>
-          this.searchByAlias(searchValue, item)
-        );
-      });
-    }
-
-    return _data;
-  }
-
-  get categories(): any {
-    return Object.keys(this.data);
-  }
-
-  get containerEmoji(): any {
-    return this.$refs["container-emoji"];
-  }
-
-  @Emit("select")
-  onSelect(emoji: Emoji) {
-    return emoji;
-  }
-
-  @Watch("data")
-  onDataChanged() {
-    this.containerEmoji.scrollTop = 0;
-  }
-
-  @Watch("category")
-  onCategoryChanged(newValue: any) {
-    if (this.continuousList) {
-      const categoryEl = (this.$refs[newValue] as any)[0].$el;
-
-      this.containerEmoji.scrollTop =
-        categoryEl.offsetTop - this.calcScrollTop();
+      const currentIndex = emojis.indexOf(event.target as HTMLElement);
+      if (currentIndex < 0) return;
+      event.preventDefault();
+      const columns = this.layout === "flex" ? this.emojisByRow : this.emojisByRow;
+      let next = currentIndex;
+      if (event.key === "ArrowRight") next = currentIndex + 1;
+      if (event.key === "ArrowLeft") next = currentIndex - 1;
+      if (event.key === "ArrowDown") next = currentIndex + columns;
+      if (event.key === "ArrowUp") next = currentIndex - columns;
+      if (next >= 0 && next < emojis.length) {
+        emojis[next].focus();
+      }
     }
   }
-}
+});
 </script>
 
 <style lang="scss" scoped>
@@ -139,8 +190,6 @@ export default class EmojiList extends Vue {
   max-width: 100%;
   color: var(--ep-color-text);
 
-
-  // Custom Scroll
   ::-webkit-scrollbar {
     border-radius: 4px;
     width: 4px;
@@ -158,5 +207,13 @@ export default class EmojiList extends Vue {
   display: grid;
   margin: 5px 0;
   justify-items: center;
+}
+
+.empty-state {
+  padding: 24px 12px;
+  text-align: center;
+  font-size: 0.9em;
+  color: var(--ep-color-text);
+  opacity: 0.75;
 }
 </style>
