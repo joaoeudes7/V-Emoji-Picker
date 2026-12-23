@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["src/*"],
+      "vue": ["./node_modules/vue3"]
+    }
+  },
+  "include": [
+    "src/vue3/**/*.ts",
+    "src/core/**/*.ts",
+    "src/locale/**/*.ts",
+    "src/models/**/*.ts",
+    "src/utils/categories.ts",
+    "src/utils/emojis.ts"
+  ]
+}

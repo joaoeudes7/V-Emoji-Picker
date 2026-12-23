@@ -1,5 +1,5 @@
 import { IEmoji } from './Emoji';
 
 export interface MapEmojis {
-  [x: string]: IEmoji[]
+  [x: string]: IEmoji[];
 }

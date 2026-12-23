@@ -1,12 +1,18 @@
 <template>
-  <div id="EmojiPicker" :class="['emoji-picker', {dark}]">
+  <div id="EmojiPicker" :class="['emoji-picker', { dark }]" :style="pickerStyle">
     <Categories
       v-if="showCategories"
       :categories="categoriesFiltered"
       :current="currentCategory"
+      :translator="translator"
       @select="changeCategory"
     />
-    <InputSearch v-if="showSearch" @update="onSearch" />
+    <InputSearch
+      v-if="showSearch"
+      :value="filterEmoji"
+      :translator="translator"
+      @update="onSearch"
+    />
     <EmojiList
       :data="mapEmojis"
       :category="currentCategory"
@@ -16,156 +22,202 @@
       :emojisByRow="emojisByRow"
       :continuousList="continuousList"
       :hasSearch="showSearch"
+      :layout="layout"
+      :height="height"
+      :translator="translator"
+      :skinTone="skinTone"
       @select="onSelectEmoji"
+      @scroll-category="onScrollCategory"
     />
   </div>
 </template>
 
 <script lang="ts">
-import { Component, Emit, Prop, Vue, Watch } from "vue-property-decorator";
+import Vue from "vue";
 
-import { Emoji, IEmoji } from "./models/Emoji";
+import { IEmoji } from "./models/Emoji";
 import { ICategory } from "./models/Category";
-import { MapEmojis } from "./models/MapEmojis";
 
 import { emojisDefault } from "./utils/emojis";
 import { categoriesDefault } from "./utils/categories";
+import {
+  buildEmojiMap,
+  filterCategories,
+  filterEmojisByVersion,
+  findEmojiSource,
+  normalizeDimension,
+  restoreFrequentlyEmojis,
+  saveFrequentlyEmojis,
+  updateFrequentlyList
+} from "./core/picker";
 
 import Categories from "./components/Categories.vue";
 import EmojiList from "./components/EmojiList.vue";
 import InputSearch from "./components/InputSearch.vue";
 
-import locale from "./locale";
+import { createTranslator, Translator } from "./locale";
 
-@Component({
+export default Vue.extend({
+  name: "VEmojiPicker",
   components: {
     Categories,
     EmojiList,
     InputSearch
-  }
-})
-export default class VEmojiPicker extends Vue {
-  @Prop({ default: () => emojisDefault }) customEmojis!: IEmoji[];
-  @Prop({ default: () => categoriesDefault }) customCategories!: ICategory[];
-  @Prop({ default: 15 }) limitFrequently!: number;
-  @Prop({ default: 5 }) emojisByRow!: number;
-  @Prop({ default: false }) continuousList!: boolean;
-  @Prop({ default: 32 }) emojiSize!: number;
-  @Prop({ default: true }) emojiWithBorder!: boolean;
-  @Prop({ default: true }) showSearch!: boolean;
-  @Prop({ default: true }) showCategories!: boolean;
-  @Prop({ default: false }) dark!: boolean;
-  @Prop({ default: "Peoples" }) initialCategory!: string;
-  @Prop({ default: () => [] as ICategory[] }) exceptCategories!: ICategory[];
-  @Prop({ default: () => [] as Emoji[] }) exceptEmojis!: IEmoji[];
-  @Prop({}) i18n!: Object;
-
-  mapEmojis: MapEmojis = {};
-
-  currentCategory = this.initialCategory;
-  filterEmoji = "";
-
+  },
+  props: {
+    customEmojis: { type: Array, default: () => emojisDefault },
+    customCategories: { type: Array, default: () => categoriesDefault },
+    limitFrequently: { type: Number, default: 15 },
+    emojisByRow: { type: Number, default: 5 },
+    continuousList: { type: Boolean, default: false },
+    emojiSize: { type: Number, default: 32 },
+    emojiWithBorder: { type: Boolean, default: true },
+    showSearch: { type: Boolean, default: true },
+    showCategories: { type: Boolean, default: true },
+    dark: { type: Boolean, default: false },
+    initialCategory: { type: String, default: "Peoples" },
+    exceptCategories: { type: Array, default: () => [] },
+    exceptEmojis: { type: Array, default: () => [] },
+    i18n: { type: Object, default: undefined },
+    layout: { type: String, default: "grid" },
+    width: { type: [String, Number], default: 325 },
+    height: { type: [String, Number], default: 350 },
+    skinTone: { type: [String, Number], default: 0 },
+    maxEmojiVersion: { type: String, default: "" }
+  },
+  data() {
+    return {
+      mapEmojis: {} as Record<string, IEmoji[]>,
+      currentCategory: this.initialCategory,
+      filterEmoji: ""
+    };
+  },
+  computed: {
+    categoriesFiltered(): ICategory[] {
+      return filterCategories(
+        this.customCategories as ICategory[],
+        this.exceptCategories as (ICategory | string)[]
+      );
+    },
+    pickerStyle(): object {
+      const width = normalizeDimension(this.width);
+      return width ? { width } : {};
+    },
+    translator(): Translator {
+      return createTranslator(this.i18n as Record<string, any>);
+    },
+    visibleEmojis(): IEmoji[] {
+      return filterEmojisByVersion(
+        this.customEmojis as IEmoji[],
+        this.maxEmojiVersion as string
+      );
+    }
+  },
+  watch: {
+    customEmojis(newEmojis: IEmoji[]) {
+      if (newEmojis && newEmojis.length) this.rebuildMap();
+    },
+    maxEmojiVersion() {
+      this.rebuildMap();
+    },
+    customCategories() {
+      this.ensureCurrentCategory();
+    },
+    exceptEmojis: {
+      handler() {
+        this.rebuildMap();
+      },
+      deep: true
+    },
+    exceptCategories: {
+      handler() {
+        this.ensureCurrentCategory();
+      },
+      deep: true
+    }
+  },
   created() {
-    const categoriesNames = this.customCategories.map(c => c.name);
-    if (!categoriesNames.includes(this.initialCategory)) {
-      this.initialCategory = categoriesNames[0];
-    }
-
-    // Create map
-    this.mapperEmojisCategory(this.customEmojis);
-    this.restoreFrequentlyEmojis();
-
-    // Configure i18n
-    if (this.i18n) {
-      locale.i18n(this.i18n);
-    }
-  }
-
+    this.ensureCurrentCategory();
+    this.rebuildMap();
+  },
   beforeDestroy() {
     this.mapEmojis = {};
-  }
-
-  async onSearch(term: string) {
-    this.filterEmoji = term;
-  }
-
-  async changeCategory(category: ICategory) {
-    const hasEmojis = this.mapEmojis[category.name].length;
-    this.currentCategory = category.name;
-
-    if (hasEmojis) {
-      await this.onChangeCategory(category);
+  },
+  methods: {
+    ensureCurrentCategory() {
+      const names = (this.customCategories as ICategory[]).map(c => c.name);
+      const available = filterCategories(
+        this.customCategories as ICategory[],
+        this.exceptCategories as (ICategory | string)[]
+      ).map(c => c.name);
+      const candidate = names.includes(this.currentCategory) ? this.currentCategory : this.initialCategory;
+      if (available.includes(candidate)) {
+        this.currentCategory = candidate;
+      } else {
+        this.currentCategory = available[0] || names[0] || "";
+      }
+    },
+    rebuildMap() {
+      const source = this.customEmojis as IEmoji[];
+      const map = buildEmojiMap(
+        this.visibleEmojis,
+        this.exceptEmojis as (IEmoji | string)[]
+      );
+      map.Frequently = filterEmojisByVersion(
+        restoreFrequentlyEmojis(source),
+        this.maxEmojiVersion as string
+      );
+      this.mapEmojis = map;
+    },
+    onSearch(term: string) {
+      this.filterEmoji = term;
+    },
+    changeCategory(category: ICategory | string) {
+      const item =
+        typeof category === "string"
+          ? (this.customCategories as ICategory[]).find(c => c.name === category)
+          : category;
+      if (!item) return;
+      this.currentCategory = item.name;
+      this.onChangeCategory(item);
+    },
+    onScrollCategory(name: string) {
+      if (this.currentCategory === name) return;
+      const category = (this.customCategories as ICategory[]).find(c => c.name === name);
+      if (category) {
+        this.currentCategory = name;
+        this.onChangeCategory(category);
+      }
+    },
+    updateFrequently(emoji: IEmoji) {
+      const source = findEmojiSource(emoji, this.customEmojis as IEmoji[]) || emoji;
+      const current = this.mapEmojis.Frequently || [];
+      const list = updateFrequentlyList(current, source, this.limitFrequently);
+      this.$set(this.mapEmojis, "Frequently", list);
+      saveFrequentlyEmojis(list, this.customEmojis as IEmoji[]);
+    },
+    onSelectEmoji(emoji: IEmoji) {
+      this.updateFrequently(emoji);
+      this.$emit("select", emoji);
+    },
+    onChangeCategory(category: ICategory) {
+      this.$emit("changeCategory", category);
+    },
+    reset() {
+      this.filterEmoji = "";
+      const available = filterCategories(
+        this.customCategories as ICategory[],
+        this.exceptCategories as (ICategory | string)[]
+      ).map(c => c.name);
+      this.currentCategory = available.includes(this.initialCategory)
+        ? this.initialCategory
+        : (available[0] || "");
+    },
+    clearSearch() {
+      this.filterEmoji = "";
     }
   }
-
-  async updateFrequently(emoji: IEmoji) {
-    const oldEmojis = this.mapEmojis["Frequently"];
-    const emojis = [...new Set([emoji, ...oldEmojis])];
-
-    this.mapEmojis["Frequently"] = emojis.slice(0, this.limitFrequently);
-
-    await this.saveFrequentlyEmojis(emojis);
-  }
-
-  async mapperEmojisCategory(emojis: IEmoji[]) {
-    this.$set(this.mapEmojis, "Frequently", []);
-
-    emojis
-      .filter(emoji => !this.exceptEmojis.includes(emoji))
-      .forEach(emoji => {
-        const _category = emoji.category;
-
-        if (!this.mapEmojis[_category]) {
-          this.$set(this.mapEmojis, _category, []);
-        }
-
-        this.mapEmojis[_category].push(emoji);
-      });
-  }
-
-  async restoreFrequentlyEmojis() {
-    const jsonMapIndexEmojis = localStorage.getItem("frequentlyEmojis");
-
-    const mapIndexEmojis = JSON.parse(jsonMapIndexEmojis!!) || [];
-    this.mapEmojis["Frequently"] = mapIndexEmojis.map(
-      index => this.customEmojis[index]
-    );
-  }
-
-  async saveFrequentlyEmojis(emojis: IEmoji[]) {
-    const mapIndexEmojis = emojis.map(emoji => {
-      return this.customEmojis.indexOf(emoji);
-    });
-
-    localStorage.setItem("frequentlyEmojis", JSON.stringify(mapIndexEmojis));
-  }
-
-  get categoriesFiltered() {
-    return this.customCategories.filter(
-      category => !this.exceptCategories.includes(category)
-    );
-  }
-
-  @Emit("select")
-  async onSelectEmoji(emoji: IEmoji) {
-    await this.updateFrequently(emoji);
-
-    return emoji;
-  }
-
-  @Emit("changeCategory")
-  async onChangeCategory(category: ICategory) {
-    return category;
-  }
-
-  @Watch("customEmojis")
-  onChangeCustomEmojis(newEmojis: IEmoji[]) {
-    if (newEmojis && newEmojis.length) {
-      this.mapEmojis = {};
-      this.mapperEmojisCategory(newEmojis);
-    }
-  }
-}
+});
 </script>
 
 <style lang="scss" scoped>

@@ -3,6 +3,8 @@ node_modules
 /example/node_modules
 dist/
 lib/
+coverage/
+*.tgz
 
 # local env files
 .env.local
@@ -21,5 +23,7 @@ yarn-error.log*
 *.njsproj
 *.sln
 *.sw*
-
 .npmrc
+examples/*/node_modules
+examples/*/dist
+examples/*/package-lock.json

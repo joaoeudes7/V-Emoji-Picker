@@ -1,0 +1,17 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": { "@/*": ["src/*"] }
+  },
+  "include": [
+    "src/index.ts",
+    "src/VEmojiPicker.vue",
+    "src/components/**/*.vue",
+    "src/core/**/*.ts",
+    "src/locale/**/*.ts",
+    "src/models/**/*.ts",
+    "src/utils/categories.ts",
+    "src/utils/emojis.ts",
+    "src/shims-vue.d.ts"
+  ]
+}
